@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>公司團隊聚餐票選統計系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Noto Sans TC', sans-serif; }
+        
+        .tab-content { display: none; animation: fadeIn 0.3s ease-in; }
+        .tab-content.active { display: block; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .radio-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .radio-card:hover {
+            transform: translateY(-4px);
+        }
+        
+        .radio-card input[type="radio"]:checked + .card-content {
+            @apply bg-indigo-50 border-indigo-400;
+        }
+        
+        .checkbox-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .checkbox-card:hover {
+            transform: translateY(-2px);
+        }
+        
+        .checkbox-card input[type="checkbox"]:checked + .card-content {
+            @apply bg-emerald-50 border-emerald-400;
+        }
+        
+        .meal-card {
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        
+        .meal-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 12px 24px rgba(79, 70, 229, 0.15);
+        }
+        
+        .meal-card input[type="radio"]:checked ~ .card-overlay {
+            @apply opacity-100;
+        }
+        
+        .card-overlay {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .progress-bar {
+            transition: width 0.5s ease;
+        }
+        
+        .step-indicator {
+            @apply flex items-center justify-center w-10 h-10 rounded-full font-bold text-white transition-all duration-300;
+        }
+        
+        .step-indicator.active {
+            @apply bg-indigo-600 scale-110;
+        }
+        
+        .step-indicator.completed {
+            @apply bg-emerald-500;
+        }
+        
+        .step-indicator.pending {
+            @apply bg-gray-300;
+        }
+        
+        .button-submit {
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .button-submit::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        .button-submit:active::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        .loading-spinner {
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        .badge-new {
+            animation: slideIn 0.5s ease;
+        }
+        
+        .input-focus {
+            transition: all 0.3s ease;
+        }
+        
+        .input-focus:focus {
+            @apply ring-2 ring-indigo-500 ring-offset-2;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 via-indigo-50 to-gray-50 font-sans min-h-screen flex flex-col justify-between">
+
+    <!-- 載入遮罩 -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-gradient-to-br from-gray-900/60 to-indigo-900/60 flex flex-col items-center justify-center text-white z-50 backdrop-blur-sm">
+        <div class="text-center">
+            <div class="loading-spinner rounded-full h-16 w-16 border-4 border-indigo-300 border-t-indigo-600 mb-6 mx-auto"></div>
+            <p class="font-semibold text-lg mb-2">正在從 Google 試算表同步資料</p>
+            <p class="text-sm text-indigo-200">讀取最新選單與主餐資訊中...</p>
+        </div>
+    </div>
+
+    <!-- 頁頭 -->
+    <header class="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-lg">
+        <div class="max-w-4xl mx-auto px-4 py-6">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <h1 class="text-3xl font-bold tracking-tight flex items-center gap-3">
+                        <span class="text-4xl">🍽️</span>
+                        <span>團隊聚餐投票系統</span>
+                    </h1>
+                    <p class="text-indigo-100 text-sm mt-2">與 Google 試算表動態連接，實時同步最新資訊</p>
+                </div>
+                <span class="badge-new bg-emerald-500 text-white px-4 py-2 rounded-full text-xs font-bold shadow-lg">✨ 美化版</span>
+            </div>
+            
+            <!-- 進度指示器 -->
+            <div class="flex items-center justify-between mt-6 px-2">
+                <div class="flex-1 flex items-center gap-3">
+                    <div class="step-indicator active" id="step1">1</div>
+                    <span class="text-sm font-medium">餐廳票選</span>
+                </div>
+                <div class="flex-1 h-1 bg-indigo-400 mx-2 rounded-full" id="progress1"></div>
+                <div class="flex-1 flex items-center gap-3 justify-end">
+                    <span class="text-sm font-medium">日期挑選</span>
+                    <div class="step-indicator pending" id="step2">2</div>
+                </div>
+                <div class="flex-1 h-1 bg-indigo-400 mx-2 rounded-full" id="progress2"></div>
+                <div class="flex-1 flex items-center gap-3 justify-end">
+                    <span class="text-sm font-medium">餐點預選</span>
+                    <div class="step-indicator pending" id="step3">3</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容 -->
+    <main class="max-w-4xl w-full mx-auto my-8 px-4 flex-grow">
+        
+        <!-- 姓名選擇區 -->
+        <div class="mb-8 p-6 bg-white rounded-2xl shadow-md border border-indigo-100 hover:shadow-lg transition-shadow">
+            <label class="block text-gray-800 font-bold mb-3 text-lg flex items-center gap-2">
+                <span class="text-2xl">👤</span>
+                <span>請選擇您的姓名</span>
+                <span class="text-red-500">*</span>
+            </label>
+            <select id="userName" class="w-full p-3 bg-white border-2 border-gray-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none transition-all text-gray-700 font-medium input-focus">
+                <option value="">-- 讀取中，請稍候 --</option>
+            </select>
+        </div>
+
+        <!-- 頁籤導航 -->
+        <div class="flex gap-2 mb-8 bg-white rounded-xl p-1 shadow-sm border border-gray-100">
+            <button type="button" onclick="switchTab('tab1')" id="btn-tab1" class="tab-btn flex-1 py-3 px-4 text-center font-semibold rounded-lg transition-all duration-300 bg-indigo-600 text-white shadow-md">
+                <span class="text-lg">🗳️</span> 第一步：餐廳
+            </button>
+            <button type="button" onclick="switchTab('tab2')" id="btn-tab2" class="tab-btn flex-1 py-3 px-4 text-center font-semibold rounded-lg transition-all duration-300 bg-gray-100 text-gray-600 hover:bg-gray-200">
+                <span class="text-lg">📅</span> 第二步：日期
+            </button>
+            <button type="button" onclick="switchTab('tab3')" id="btn-tab3" class="tab-btn flex-1 py-3 px-4 text-center font-semibold rounded-lg transition-all duration-300 bg-gray-100 text-gray-600 hover:bg-gray-200">
+                <span class="text-lg">🥩</span> 第三步：餐點
+            </button>
+        </div>
+
+        <!-- 表單 -->
+        <form id="voteForm" onsubmit="handleSubmit(event)">
+            
+            <!-- 第一階段：餐廳票選 -->
+            <div id="tab1" class="tab-content active">
+                <div class="bg-white rounded-2xl shadow-md p-8 border border-gray-100">
+                    <h3 class="text-2xl font-bold text-gray-800 mb-2 flex items-center gap-2">
+                        <span>🗳️</span>
+                        <span>第一階段：選擇您最想去的餐廳</span>
+                    </h3>
+                    <p class="text-gray-500 text-sm mb-6">（單選，請選擇一家餐廳）</p>
+                    
+                    <div id="restaurantContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                        <p class="text-gray-400 text-sm italic col-span-full">餐廳清單載入中...</p>
+                    </div>
+                    
+                    <div class="flex justify-end pt-6 border-t border-gray-200">
+                        <button type="button" onclick="switchTab('tab2')" class="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-8 py-3 rounded-lg hover:shadow-lg hover:from-indigo-700 hover:to-indigo-800 transition-all font-semibold flex items-center gap-2">
+                            <span>下一步</span>
+                            <span>➔</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 第二階段：日期挑選 -->
+            <div id="tab2" class="tab-content">
+                <div class="bg-white rounded-2xl shadow-md p-8 border border-gray-100">
+                    <h3 class="text-2xl font-bold text-gray-800 mb-2 flex items-center gap-2">
+                        <span>📅</span>
+                        <span>第二階段：選擇您可以出席的日期</span>
+                    </h3>
+                    <p class="text-gray-500 text-sm mb-2">（可複選，至少選擇一個日期）</p>
+                    <p class="text-xs text-emerald-600 bg-emerald-50 px-3 py-2 rounded-lg mb-6 border border-emerald-200">
+                        💡 系統已自動排除週末，僅顯示週一至週五 晚上 18:00 的時間
+                    </p>
+                    
+                    <div id="dateContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                        <p class="text-gray-400 text-sm italic col-span-full">活動日期生成中...</p>
+                    </div>
+                    
+                    <div class="flex justify-between pt-6 border-t border-gray-200 gap-4">
+                        <button type="button" onclick="switchTab('tab1')" class="bg-gray-200 text-gray-700 px-8 py-3 rounded-lg hover:bg-gray-300 transition-all font-semibold flex items-center gap-2">
+                            <span>⬅</span>
+                            <span>上一步</span>
+                        </button>
+                        <button type="button" onclick="switchTab('tab3')" class="bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-8 py-3 rounded-lg hover:shadow-lg hover:from-indigo-700 hover:to-indigo-800 transition-all font-semibold flex items-center gap-2">
+                            <span>下一步</span>
+                            <span>➔</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 第三階段：餐點預選 -->
+            <div id="tab3" class="tab-content">
+                <div class="bg-white rounded-2xl shadow-md p-8 border border-gray-100">
+                    <h3 class="text-2xl font-bold text-gray-800 mb-2 flex items-center gap-2">
+                        <span>🥩</span>
+                        <span>第三階段：預選您想點的主餐</span>
+                    </h3>
+                    <p class="text-gray-500 text-sm mb-2">（單選，請選擇一道主餐）</p>
+                    <p class="text-xs text-blue-600 bg-blue-50 px-3 py-2 rounded-lg mb-6 border border-blue-200">
+                        📊 資料同步自試算表 Sets 工作表，點擊圖卡進行勾選
+                    </p>
+                    
+                    <div id="mealCardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                        <p class="text-gray-400 text-sm italic col-span-full">美味主餐圖文載入中...</p>
+                    </div>
+
+                    <div class="bg-gray-50 p-6 rounded-xl border border-gray-200 mb-8">
+                        <label class="block text-gray-800 font-bold mb-3 flex items-center gap-2">
+                            <span class="text-lg">⚠️</span>
+                            <span>飲食禁忌與特殊備註</span>
+                        </label>
+                        <input type="text" name="memo" placeholder="例如：不吃牛、海鮮過敏、需要兒童椅、素食..." class="w-full p-3 bg-white border-2 border-gray-300 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none transition-all input-focus" maxlength="100">
+                        <p class="text-xs text-gray-500 mt-2">最多 100 個字</p>
+                    </div>
+                    
+                    <div class="flex justify-between pt-6 border-t border-gray-200 gap-4">
+                        <button type="button" onclick="switchTab('tab2')" class="bg-gray-200 text-gray-700 px-8 py-3 rounded-lg hover:bg-gray-300 transition-all font-semibold flex items-center gap-2">
+                            <span>⬅</span>
+                            <span>上一步</span>
+                        </button>
+                        <button type="submit" class="button-submit bg-gradient-to-r from-emerald-500 to-emerald-600 text-white px-10 py-3 rounded-lg hover:shadow-lg hover:from-emerald-600 hover:to-emerald-700 transition-all font-bold flex items-center gap-2 text-lg">
+                            <span>✓</span>
+                            <span>確認無誤，送出資料</span>
+                            <span>⚡</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+         </form>
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="text-center p-6 text-gray-500 text-xs bg-white border-t border-gray-200 mt-12">
+        <p>&copy; 2026 公司內部聚餐統計系統 | 由 Manus 美化版本提供</p>
+        <p class="mt-2 text-gray-400">此系統與 Google 試算表動態連接，所有資料實時同步</p>
+    </footer>
+
+    <script>
+        // 💡 關鍵設定：請在此處替換為您最新發布版本、結尾為 /exec 的 GAS 網頁應用程式網址
+        const gasUrl = 'https://script.google.com/macros/s/AKfycbxhL_LDEBrF9ev7cjqe5HPzE9xXLXz0rfeDlor0uRlY3ndlxCBu3wVaSRJRLtfXlavI/exec';
+
+        // 網頁開啟時自動執行初始化
+        window.addEventListener('DOMContentLoaded', () => {
+            initData();
+        });
+
+        // 資料讀取函式 (GET 請求)
+        function initData() {
+            if (!gasUrl || gasUrl.startsWith('請填入')) {
+                alert('⚠️ 偵測到未設定後端網址！請先在 HTML 原始碼中修改 gasUrl 變數。');
+                return;
+            }
+
+            fetch(gasUrl + '?get=data', {
+                method: 'GET',
+                mode: 'cors',       
+                redirect: 'follow'  
+            })
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP 錯誤！狀態碼: ${res.status}`);
+                return res.json();
+            })
+            .then(data => {
+                if (data.result === "error") {
+                    alert(`❌ 試算表後端回報錯誤：\n${data.message}`);
+                    return;
+                }
+
+                // 1. 渲染姓名下拉選單
+                const nameSelect = document.getElementById('userName');
+                nameSelect.innerHTML = '<option value="">-- 請選擇您的姓名 --</option>';
+                if (data.users && data.users.length > 0) {
+                    data.users.forEach(user => {
+                        if (user) nameSelect.innerHTML += `<option value="${user}">${user}</option>`;
+                    });
+                } else {
+                    nameSelect.innerHTML = '<option value="">-- User_Status 內無任何姓名資料 --</option>';
+                }
+
+                // 2. 渲染餐廳清單
+                const restContainer = document.getElementById('restaurantContainer');
+                restContainer.innerHTML = '';
+                if (data.restaurants && data.restaurants.length > 0) {
+                    data.restaurants.forEach((rest, index) => {
+                        if (rest) {
+                            restContainer.innerHTML += `
+                                <label class="radio-card flex items-start p-5 bg-gradient-to-br from-white to-gray-50 rounded-xl border-2 border-gray-200 cursor-pointer hover:border-indigo-400 hover:shadow-md transition-all">
+                                    <input type="radio" name="restaurant" value="${rest}" class="w-5 h-5 text-indigo-600 focus:ring-indigo-500 mt-1 flex-shrink-0" ${index === 0 ? 'required' : ''}>
+                                    <div class="card-content ml-4 flex-1">
+                                        <span class="block font-bold text-gray-800 text-base">${rest}</span>
+                                        <span class="block text-sm text-gray-500 mt-1">點擊選擇此餐廳</span>
+                                    </div>
+                                </label>
+                            `;
+                        }
+                    });
+                } else {
+                    restContainer.innerHTML = '<p class="text-red-500 text-sm col-span-full">⚠️ Restaurant 工作表內無任何餐廳資料！</p>';
+                }
+
+                // 3. 根據區間動態生成「週一至週五 18:00」的日期
+                generateWeekdayOptions(data.startDate, data.endDate);
+
+                // 4. 動態渲染 Sets 的餐點圖文卡片
+                const mealCardsContainer = document.getElementById('mealCardsContainer');
+                mealCardsContainer.innerHTML = '';
+                if (data.meals && data.meals.length > 0) {
+                    data.meals.forEach((meal, index) => {
+                        mealCardsContainer.innerHTML += `
+                            <label class="meal-card group relative flex flex-col bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-md cursor-pointer hover:border-indigo-500 transition-all">
+                                <div class="w-full h-48 bg-gray-100 rounded-t-lg overflow-hidden relative">
+                                    <img src="${meal.image}" alt="${meal.name}" class="w-full h-full object-cover group-hover:scale-110 transition duration-500" onerror="this.src='https://placehold.co/600x400?text=圖片載入失敗'">
+                                    <div class="card-overlay absolute inset-0 bg-indigo-600/80 flex items-center justify-center">
+                                        <div class="text-white text-center">
+                                            <div class="text-4xl mb-2">✓</div>
+                                            <div class="font-bold">已選擇</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="p-4 flex-1 flex flex-col">
+                                    <div class="flex items-start gap-3">
+                                        <input type="radio" name="meal" value="${meal.name}" class="w-5 h-5 text-indigo-600 focus:ring-indigo-500 mt-1 flex-shrink-0" ${index === 0 ? 'required' : ''}>
+                                        <div class="flex-1">
+                                            <span class="block font-bold text-gray-800 text-base">${meal.name}</span>
+                                            <span class="block text-xs text-gray-600 mt-2 leading-relaxed">${meal.desc}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </label>
+                        `;
+                    });
+                } else {
+                    mealCardsContainer.innerHTML = '<p class="text-red-500 text-sm col-span-full">⚠️ Sets 工作表內無任何餐點資料！</p>';
+                }
+
+                // 關閉載入中動畫遮罩
+                document.getElementById('loadingOverlay').classList.add('hidden');
+            })
+            .catch(err => {
+                console.error('詳細初始化失敗原因:', err);
+                alert(`後台連線失敗！請確認權限與網址。\n系統訊息：${err.message}`);
+            });
+        }
+
+        // 自動生成日期演算法 (修正時區偏差)
+        function generateWeekdayOptions(startStr, endStr) {
+            const dateContainer = document.getElementById('dateContainer');
+            dateContainer.innerHTML = '';
+            
+            const sParts = startStr.split('-');
+            const eParts = endStr.split('-');
+            
+            let current = new Date(sParts[0], sParts[1] - 1, sParts[2]);
+            const end = new Date(eParts[0], eParts[1] - 1, eParts[2]);
+            const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+            let hasWeekdays = false;
+
+            while (current <= end) {
+                const dayOfWeek = current.getDay();
+                if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+                    hasWeekdays = true;
+                    
+                    const yyyy = current.getFullYear();
+                    const mm = String(current.getMonth() + 1).padStart(2, '0');
+                    const dd = String(current.getDate()).padStart(2, '0');
+                    const formattedDate = `${yyyy}-${mm}-${dd}`;
+                    const labelText = `${formattedDate} (週${dayNames[dayOfWeek]}) 晚上 18:00`;
+                    
+                    dateContainer.innerHTML += `
+                        <label class="checkbox-card flex items-start p-5 bg-gradient-to-br from-white to-gray-50 rounded-xl border-2 border-gray-200 cursor-pointer hover:border-emerald-400 hover:shadow-md transition-all">
+                            <input type="checkbox" name="dates" value="${labelText}" class="w-5 h-5 text-emerald-600 rounded focus:ring-emerald-500 mt-1 flex-shrink-0">
+                            <div class="card-content ml-4 flex-1">
+                                <span class="block font-bold text-gray-800 text-base">${labelText}</span>
+                                <span class="block text-sm text-gray-500 mt-1">點擊勾選此日期</span>
+                            </div>
+                        </label>
+                    `;
+                }
+                current.setDate(current.getDate() + 1);
+            }
+            if (!hasWeekdays) {
+                dateContainer.innerHTML = '<p class="text-red-500 text-sm col-span-full">⚠️ 設定的日期區間內沒有包含任何工作日！</p>';
+            }
+        }
+
+        // 頁籤切換邏輯
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('bg-indigo-600', 'text-white', 'shadow-md');
+                b.classList.add('bg-gray-100', 'text-gray-600');
+            });
+            document.getElementById(tabId).classList.add('active');
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.classList.remove('bg-gray-100', 'text-gray-600');
+            activeBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-md');
+            
+            // 更新進度指示器
+            updateProgressIndicators(tabId);
+        }
+
+        // 更新進度指示器
+        function updateProgressIndicators(currentTab) {
+            const tabMap = { 'tab1': 1, 'tab2': 2, 'tab3': 3 };
+            const currentStep = tabMap[currentTab];
+            
+            for (let i = 1; i <= 3; i++) {
+                const indicator = document.getElementById(`step${i}`);
+                if (i < currentStep) {
+                    indicator.classList.remove('active', 'pending');
+                    indicator.classList.add('completed');
+                    indicator.innerText = '✓';
+                } else if (i === currentStep) {
+                    indicator.classList.remove('pending', 'completed');
+                    indicator.classList.add('active');
+                    indicator.innerText = i;
+                } else {
+                    indicator.classList.remove('active', 'completed');
+                    indicator.classList.add('pending');
+                    indicator.innerText = i;
+                }
+            }
+        }
+
+        // 表單送出處理
+        function handleSubmit(event) {
+            event.preventDefault();
+            const name = document.getElementById('userName').value;
+            if (!name) {
+                alert('⚠️ 請先在畫面上方選擇您的「姓名」再送出！');
+                return;
+            }
+
+            const selectedDates = [];
+            document.querySelectorAll('input[name="dates"]:checked').forEach(cb => {
+                selectedDates.push(cb.value);
+            });
+            
+            if (selectedDates.length === 0) {
+                alert('⚠️ 請至少選擇一個可以出席的日期！');
+                return;
+            }
+
+            const submitBtn = event.target.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="loading-spinner inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full mr-2"></span>資料傳送中...';
+
+            const formData = new FormData(event.target);
+
+            const payload = {
+                name: name,
+                restaurant: formData.get('restaurant'),
+                dates: selectedDates.join(', '),
+                meal: formData.get('meal'), 
+                memo: formData.get('memo')
+            };
+
+            // 盲送模式：送出後不解析回傳內容，直接判定成功並重整網頁
+            fetch(gasUrl, {
+                method: 'POST',
+                mode: 'no-cors', 
+                headers: {
+                    'Content-Type': 'text/plain;charset=utf-8'
+                },
+                body: JSON.stringify(payload)
+            })
+            .then(() => {
+                alert('🎉 投票與餐點預選成功！感謝您的參與。');
+                window.location.reload();
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('❌ 送出失敗，請確認網路連線或 GAS 網址是否正確。');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<span>✓</span><span>確認無誤，送出資料</span><span>⚡</span>';
+            });
+        }
+    </script>
+</body>
+</html>
